@@ -1,0 +1,8 @@
+# Link the C runtime statically on Windows MSVC targets so the compiled
+# bt-audio-bridge.exe runs as a single portable file with zero prerequisites
+# (no Visual C++ Redistributable prompt).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
