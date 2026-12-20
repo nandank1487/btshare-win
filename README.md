@@ -22,14 +22,15 @@ A tiny, zero-dependency **Windows 10 (2004+) / Windows 11** system-tray app writ
 
 ## Quick Start (End Users)
 
-1. **Pair your phone once** in Windows **Settings → Bluetooth & devices**.
-2. **Copy `btshare-win.exe`** anywhere you like (e.g., `C:\Tools\btshare-win\`).
-3. **Double-click `btshare-win.exe`** — a small dot icon appears in the system tray (bottom-right taskbar).
-4. **Click or right-click the tray icon:**
+1. **Download the latest release** from the GitHub **Releases** page (`btshare-win-win64.zip` or `btshare-win.exe`).
+2. **Pair your phone once** in Windows **Settings → Bluetooth & devices**.
+3. **Copy `btshare-win.exe`** anywhere you like (e.g., `C:\Tools\btshare-win\`).
+4. **Double-click `btshare-win.exe`** — a small dot icon appears in the system tray (bottom-right taskbar).
+5. **Click or right-click the tray icon:**
    - Click your phone's name to connect (it is automatically remembered as your preferred device).
    - Tick **Auto-connect phone** (on by default).
    - Tick **Start with Windows** so you never have to open the app again after rebooting.
-5. **Plug in your wired earphones** (or switch Windows output to any speaker/headset). Your phone's audio automatically routes through Windows' default playback device with zero extra CPU usage.
+6. **Plug in your wired earphones** (or switch Windows output to any speaker/headset). Your phone's audio automatically routes through Windows' default playback device with zero extra CPU usage.
 
 ---
 
@@ -84,22 +85,32 @@ preferred_device_name = Pixel 8
 
 ---
 
-## Building From Source
+## Building & Packaging a Release
 
-### Option 1: Build directly on Windows (Easiest)
+### Option 1: Automated Windows Release via GitHub Actions (Recommended)
+You don’t need a Windows PC to build `btshare-win.exe` — [.github/workflows/release.yml](.github/workflows/release.yml) builds it natively on `windows-latest`:
+
+- **Publish a GitHub Release:** Push a version tag:
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+  GitHub Actions will automatically build `btshare-win.exe`, bundle `btshare-win-win64.zip`, and attach both to a new **GitHub Release**.
+- **Or build on demand:** Open the **Actions** tab on GitHub → **Build Windows Release** → **Run workflow**, then download the `btshare-win-win64` artifact.
+
+### Option 2: Build & Package directly on Windows
 1. Install Rust via [rustup.rs](https://rustup.rs) (select the default MSVC toolchain).
-2. Open a terminal in this folder and run:
+2. Open PowerShell in this folder and run:
    ```powershell
-   cargo build --release
+   .\scripts\package-release.ps1
    ```
-3. Your standalone portable executable will be at:
-   ```text
-   target\release\btshare-win.exe
-   ```
+3. Grab your ready-to-run binary or zip:
+   - `target\release\btshare-win.exe`
+   - `dist\btshare-win-win64.zip`
 
 Because `.cargo/config.toml` enables `+crt-static` for MSVC targets, the compiled `.exe` runs on any Windows 10 (2004+) / Windows 11 PC without installing any extra runtimes.
 
-### Option 2: Cross-compile from Fedora Linux
+### Option 3: Cross-compile from Fedora Linux
 If you have `rustup` and `cargo-xwin` installed:
 ```bash
 rustup target add x86_64-pc-windows-msvc
@@ -127,9 +138,11 @@ cargo test
 
 ```text
 .
+├── .github/workflows/release.yml    # Automated Windows build & GitHub Release workflow
 ├── Cargo.toml                       # Release size tuning + Windows-only `windows` crate dep
 ├── .cargo/config.toml               # Static CRT (+crt-static) for zero-dependency .exe
 ├── build.rs                         # Minimal build hook
+├── scripts/package-release.ps1      # Local Windows portable zip packager
 ├── docs/
 │   └── ARCHITECTURE.md              # Design overview & Fedora vs Windows BT details
 └── src/
