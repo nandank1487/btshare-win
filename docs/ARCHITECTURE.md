@@ -2,7 +2,7 @@
 
 ## Why This Design?
 
-`bt-audio-bridge` is designed around three goals:
+`btshare-win` is designed around three goals:
 
 1. **Minimal footprint:** No Electron, no webview, no .NET runtime, no external `.ico` files, and no `serde` dependency bloat.
 2. **Event-driven (zero polling):** Idle CPU stays near `0%` because discovery and state changes come straight from Windows Runtime events (`DeviceWatcher` and `AudioPlaybackConnection::StateChanged`).
@@ -40,7 +40,7 @@ On Linux/Fedora, BlueZ + PipeWire lets any user-space stack act as both:
 
 On Windows 10 (2004+) / Windows 11:
 
-- **A2DP Sink** is exposed publicly via `Windows.Media.Audio.AudioPlaybackConnection`. `bt-audio-bridge` uses this directly — zero drivers required, zero audio-buffer copying in user space.
+- **A2DP Sink** is exposed publicly via `Windows.Media.Audio.AudioPlaybackConnection`. `btshare-win` uses this directly — zero drivers required, zero audio-buffer copying in user space.
 - **HFP Hands-Free (HF)** is gated by Windows' restricted `phoneLineTransportManagement` capability. `PhoneLineTransportDevice.RegisterApp()` is generally rejected for third-party desktop apps. For calls and mic input, Windows expects you to use its built-in Hands-Free Telephony service (e.g., via Phone Link).
 
 ---
@@ -52,5 +52,5 @@ On Windows 10 (2004+) / Windows 11:
 - **`src/app.rs`** — Platform-neutral state machine (`AppState`, `DeviceInfo`, `ConnectionState`, `TrayStatus`) and auto-connect target selection.
 - **`src/windows_backend/a2dp.rs`** — Owns the WinRT `DeviceWatcher` and active `AudioPlaybackConnection` instances. Calls `OpenAsync().and_then(|op| op.join())` strictly on a worker thread so the UI thread never blocks.
 - **`src/windows_backend/tray.rs`** — Hidden Win32 window, procedural GDI 16×16 colored tray icons, context menu, balloon notifications, `WM_POWERBROADCAST` listener, and timer management (the 1-second reconnect timer is killed whenever nothing is pending).
-- **`src/windows_backend/autostart.rs`** — Reads/writes/deletes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\BtAudioBridge`.
-- **`src/windows_backend/single_instance.rs`** — Acquires `Local\BtAudioBridge_SingleInstance` so launching twice exits cleanly instead of spawning duplicate tray icons.
+- **`src/windows_backend/autostart.rs`** — Reads/writes/deletes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\btshare-win`.
+- **`src/windows_backend/single_instance.rs`** — Acquires `Local\btshare-win_SingleInstance` so launching twice exits cleanly instead of spawning duplicate tray icons.

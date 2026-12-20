@@ -101,7 +101,7 @@ pub fn run_tray_loop(
 ) -> Result<()> {
     unsafe {
         let hinstance = GetModuleHandleW(None)?;
-        let class_name = w!("BtAudioBridgeTrayWindow");
+        let class_name = w!("btshare-winTrayWindow");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
@@ -114,7 +114,7 @@ pub fn run_tray_loop(
         let hwnd = CreateWindowExW(
             Default::default(),
             class_name,
-            w!("BtAudioBridge"),
+            w!("btshare-win"),
             Default::default(),
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -345,7 +345,7 @@ fn update_tray_icon(ctx: &TrayContext, balloon_text: Option<&str>) {
         if let Some(text) = balloon_text {
             nid.uFlags |= NIF_INFO;
             nid.dwInfoFlags = NIIF_INFO;
-            write_wide(&mut nid.szInfoTitle, "BtAudioBridge");
+            write_wide(&mut nid.szInfoTitle, "btshare-win");
             write_wide(&mut nid.szInfo, text);
         }
 
@@ -365,7 +365,7 @@ fn show_context_menu(hwnd: HWND) {
                 return;
             };
 
-            let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, w!("BtAudioBridge"));
+            let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, w!("btshare-win"));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
 
             if ctx.state.devices.is_empty() {

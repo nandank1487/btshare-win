@@ -1,4 +1,4 @@
-//! Ensures only a single background instance of BtAudioBridge runs per user session.
+//! Ensures only a single background instance of btshare-win runs per user session.
 
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
@@ -13,7 +13,7 @@ impl SingleInstanceGuard {
     /// `Ok(None)` if another instance is already running.
     pub fn acquire() -> Result<Option<Self>> {
         unsafe {
-            let handle = CreateMutexW(None, true, w!("Local\\BtAudioBridge_SingleInstance"))?;
+            let handle = CreateMutexW(None, true, w!("Local\\btshare-win_SingleInstance"))?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 let _ = CloseHandle(handle);
                 return Ok(None);

@@ -11,7 +11,7 @@ use windows::Win32::System::Registry::{
 };
 
 const RUN_KEY: windows::core::PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const VALUE_NAME: windows::core::PCWSTR = w!("BtAudioBridge");
+const VALUE_NAME: windows::core::PCWSTR = w!("btshare-win");
 
 /// Returns `true` if the app is currently registered to launch at Windows sign-in.
 pub fn is_enabled() -> bool {

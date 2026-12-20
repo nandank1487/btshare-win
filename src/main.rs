@@ -11,7 +11,7 @@ fn main() {
     #[cfg(target_os = "windows")]
     {
         if let Err(err) = windows_backend::run() {
-            eprintln!("BtAudioBridge error: {err}");
+            eprintln!("btshare-win error: {err}");
             std::process::exit(1);
         }
     }
@@ -20,7 +20,7 @@ fn main() {
     {
         let path = config::config_path();
         let cfg = config::Config::load_from(&path);
-        println!("bt-audio-bridge is a Windows 10 (2004+) / Windows 11 tray utility.");
+        println!("btshare-win is a Windows 10 (2004+) / Windows 11 tray utility.");
         println!("Config path: {}", path.display());
         println!(
             "Loaded defaults -> auto_connect={}, show_notifications={}",

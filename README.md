@@ -1,4 +1,4 @@
-# BtAudioBridge
+# btshare-win
 
 A tiny, zero-dependency **Windows 10 (2004+) / Windows 11** system-tray app written in **Rust (`windows-rs`)** that turns your laptop's **wired earphones, external speakers, wireless headphones, or built-in speakers** into a Bluetooth audio receiver for your phone — automatically in the background.
 
@@ -16,15 +16,15 @@ A tiny, zero-dependency **Windows 10 (2004+) / Windows 11** system-tray app writ
   - **Gray** — Waiting for phone
   - **Amber** — Connecting
   - **Green** — Connected & streaming
-- **Optional portable mode:** Drop an empty file named `portable.flag` next to `bt-audio-bridge.exe` to store `config.ini` in the same folder instead of `%APPDATA%`.
+- **Optional portable mode:** Drop an empty file named `portable.flag` next to `btshare-win.exe` to store `config.ini` in the same folder instead of `%APPDATA%`.
 
 ---
 
 ## Quick Start (End Users)
 
 1. **Pair your phone once** in Windows **Settings → Bluetooth & devices**.
-2. **Copy `bt-audio-bridge.exe`** anywhere you like (e.g., `C:\Tools\BtAudioBridge\`).
-3. **Double-click `bt-audio-bridge.exe`** — a small dot icon appears in the system tray (bottom-right taskbar).
+2. **Copy `btshare-win.exe`** anywhere you like (e.g., `C:\Tools\btshare-win\`).
+3. **Double-click `btshare-win.exe`** — a small dot icon appears in the system tray (bottom-right taskbar).
 4. **Click or right-click the tray icon:**
    - Click your phone's name to connect (it is automatically remembered as your preferred device).
    - Tick **Auto-connect phone** (on by default).
@@ -39,7 +39,7 @@ Windows exposes two different Bluetooth roles:
 
 | Feature | How it works on Windows |
 | :--- | :--- |
-| **Music / Media Audio (Phone → Laptop earphones/speakers)** | Handled **directly by `bt-audio-bridge`** using the native WinRT `AudioPlaybackConnection` (A2DP Sink) API. |
+| **Music / Media Audio (Phone → Laptop earphones/speakers)** | Handled **directly by `btshare-win`** using the native WinRT `AudioPlaybackConnection` (A2DP Sink) API. |
 | **Calls & Laptop Microphone (Phone ↔ Laptop speakers + mic)** | Windows restricts third-party desktop apps from registering as a Bluetooth Hands-Free telephony provider (`phoneLineTransportManagement`). |
 
 **To get laptop mic + calls working just like Fedora:**
@@ -70,12 +70,12 @@ For a deeper technical comparison between Fedora (BlueZ + PipeWire) and Windows,
 
 Settings are stored in a simple, human-editable `config.ini`:
 
-- **Default location:** `%APPDATA%\BtAudioBridge\config.ini`
-- **Portable mode:** Place an empty file named `portable.flag` beside `bt-audio-bridge.exe` → uses `<exe folder>\config.ini`
+- **Default location:** `%APPDATA%\btshare-win\config.ini`
+- **Portable mode:** Place an empty file named `portable.flag` beside `btshare-win.exe` → uses `<exe folder>\config.ini`
 
 Example `config.ini`:
 ```ini
-# BtAudioBridge configuration
+# btshare-win configuration
 auto_connect = true
 show_notifications = false
 preferred_device_id =
@@ -94,7 +94,7 @@ preferred_device_name = Pixel 8
    ```
 3. Your standalone portable executable will be at:
    ```text
-   target\release\bt-audio-bridge.exe
+   target\release\btshare-win.exe
    ```
 
 Because `.cargo/config.toml` enables `+crt-static` for MSVC targets, the compiled `.exe` runs on any Windows 10 (2004+) / Windows 11 PC without installing any extra runtimes.
@@ -108,13 +108,13 @@ cargo xwin build --release --target x86_64-pc-windows-msvc
 ```
 Output:
 ```text
-target/x86_64-pc-windows-msvc/release/bt-audio-bridge.exe
+target/x86_64-pc-windows-msvc/release/btshare-win.exe
 ```
 
 ### Running Unit Tests (Works on Linux & Windows)
 The platform-neutral core (`config`, `reconnect`, `app`) has zero external dependencies:
 ```bash
-rustc --edition 2021 --test src/main.rs -o /tmp/bt-audio-bridge-tests && /tmp/bt-audio-bridge-tests
+rustc --edition 2021 --test src/main.rs -o /tmp/btshare-win-tests && /tmp/btshare-win-tests
 ```
 Or via Cargo (when crates.io is available):
 ```bash
@@ -150,6 +150,6 @@ cargo test
 ## Troubleshooting
 
 - **Tray icon doesn't show my phone:** Make sure the phone is already paired in Windows **Bluetooth Settings**, Bluetooth is turned on, and your Windows version is **Windows 10 2004 (build 19041) or newer**.
-- **No sound in wired earphones:** `bt-audio-bridge` routes audio to Windows' **Default Playback Device**. Click the speaker icon in the taskbar and confirm your wired earphones are selected.
+- **No sound in wired earphones:** `btshare-win` routes audio to Windows' **Default Playback Device**. Click the speaker icon in the taskbar and confirm your wired earphones are selected.
 - **Doesn't reconnect after sleep:** Ensure **Auto-connect phone** is checked. The app listens for `WM_POWERBROADCAST` wake events and triggers an immediate reconnect attempt with backoff.
-- **Want to uninstall completely?** Untick **Start with Windows**, click **Exit**, and delete `bt-audio-bridge.exe` (and `%APPDATA%\BtAudioBridge` if you want to remove saved settings).
+- **Want to uninstall completely?** Untick **Start with Windows**, click **Exit**, and delete `btshare-win.exe` (and `%APPDATA%\btshare-win` if you want to remove saved settings).

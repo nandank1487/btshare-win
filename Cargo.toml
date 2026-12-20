@@ -1,5 +1,5 @@
 [package]
-name = "bt-audio-bridge"
+name = "btshare-win"
 version = "0.1.0"
 edition = "2021"
 description = "Lightweight Windows tray utility that turns your laptop's speakers, wired earphones, and mic into a Bluetooth audio receiver for your phone."
@@ -7,7 +7,7 @@ license = "MIT"
 readme = "README.md"
 
 [[bin]]
-name = "bt-audio-bridge"
+name = "btshare-win"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.dependencies]

@@ -1,7 +1,7 @@
 //! Minimal zero-dependency configuration storage.
 //!
 //! By default, settings are stored at:
-//!   `%APPDATA%\BtAudioBridge\config.ini` (on Windows)
+//!   `%APPDATA%\btshare-win\config.ini` (on Windows)
 //!
 //! Portable mode: place an empty file named `portable.flag` next to the `.exe`
 //! and settings will be stored right beside the executable as `config.ini`.
@@ -83,7 +83,7 @@ impl Config {
     /// Serializes settings into a clean, human-editable `key = value` file.
     pub fn serialize(&self) -> String {
         let mut out = String::new();
-        out.push_str("# BtAudioBridge configuration\n");
+        out.push_str("# btshare-win configuration\n");
         out.push_str(&format!("auto_connect = {}\n", self.auto_connect));
         out.push_str(&format!(
             "show_notifications = {}\n",
@@ -138,7 +138,7 @@ pub fn config_path() -> PathBuf {
     {
         if let Some(appdata) = env::var_os("APPDATA") {
             return PathBuf::from(appdata)
-                .join("BtAudioBridge")
+                .join("btshare-win")
                 .join("config.ini");
         }
     }
@@ -147,13 +147,13 @@ pub fn config_path() -> PathBuf {
     {
         if let Some(xdg) = env::var_os("XDG_CONFIG_HOME") {
             return PathBuf::from(xdg)
-                .join("bt-audio-bridge")
+                .join("btshare-win")
                 .join("config.ini");
         }
         if let Some(home) = env::var_os("HOME") {
             return PathBuf::from(home)
                 .join(".config")
-                .join("bt-audio-bridge")
+                .join("btshare-win")
                 .join("config.ini");
         }
     }

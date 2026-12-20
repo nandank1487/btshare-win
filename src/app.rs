@@ -111,7 +111,7 @@ impl AppState {
             .iter()
             .find(|d| d.state == ConnectionState::Connected)
         {
-            return truncate_chars(&format!("BtAudioBridge — {} (Connected)", active.name), 120);
+            return truncate_chars(&format!("btshare-win — {} (Connected)", active.name), 120);
         }
         if let Some(pending) = self
             .devices
@@ -119,14 +119,14 @@ impl AppState {
             .find(|d| d.state == ConnectionState::Connecting)
         {
             return truncate_chars(
-                &format!("BtAudioBridge — Connecting to {}...", pending.name),
+                &format!("btshare-win — Connecting to {}...", pending.name),
                 120,
             );
         }
         if let Some(pref) = self.config.preferred_device_name.as_deref() {
-            return truncate_chars(&format!("BtAudioBridge — Waiting for {}", pref), 120);
+            return truncate_chars(&format!("btshare-win — Waiting for {}", pref), 120);
         }
-        "BtAudioBridge — Waiting for phone".to_string()
+        "btshare-win — Waiting for phone".to_string()
     }
 
     /// Picks the best device to auto-connect to, if auto-connect is enabled and
