@@ -3,7 +3,7 @@
 //! Uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 use std::env;
-use windows::core::{w, HSTRING};
+use windows::core::w;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
@@ -43,7 +43,7 @@ pub fn set_enabled(enable: bool) -> windows::core::Result<()> {
                 windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL)
             })?;
             let command = format!("\"{}\" --background", exe.display());
-            let wide: Vec<u16> = HSTRING::from(command).as_wide().iter().copied().chain(Some(0)).collect();
+            let wide: Vec<u16> = command.encode_utf16().chain(Some(0)).collect();
             let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
             RegSetValueExW(hkey, VALUE_NAME, Some(0), REG_SZ, Some(bytes))
         } else {

@@ -39,7 +39,8 @@ impl A2dpManager {
     ) -> Result<Self> {
         let selector = AudioPlaybackConnection::GetDeviceSelector()?;
         let watcher = DeviceInformation::CreateWatcherAqsFilter(&selector)?;
-        let connections = Arc::new(Mutex::new(HashMap::new()));
+        let connections: Arc<Mutex<HashMap<String, AudioPlaybackConnection>>> =
+            Arc::new(Mutex::new(HashMap::new()));
 
         {
             let tx = tx.clone();
