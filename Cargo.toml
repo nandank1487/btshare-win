@@ -1,6 +1,6 @@
 [package]
 name = "btshare-win"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Lightweight Windows tray utility that turns your laptop's speakers, wired earphones, and mic into a Bluetooth audio receiver for your phone."
 license = "MIT"

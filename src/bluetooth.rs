@@ -14,7 +14,7 @@ use windows::Media::Audio::{
     AudioPlaybackConnection, AudioPlaybackConnectionOpenResultStatus, AudioPlaybackConnectionState,
 };
 
-use crate::app::ConnectionState;
+use crate::core::ConnectionState;
 
 /// Events emitted from background WinRT callbacks to the main tray UI thread.
 #[derive(Debug, Clone)]
