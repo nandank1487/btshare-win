@@ -264,6 +264,8 @@ pub struct DeviceInfo {
 }
 
 /// Status of the Bluetooth Hands-Free (HFP) call & microphone transport.
+#[cfg(any(feature = "hfp", test))]
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HfpState {
     Idle,
@@ -275,6 +277,8 @@ pub enum HfpState {
     Error,
 }
 
+#[cfg(any(feature = "hfp", test))]
+#[allow(dead_code)]
 impl HfpState {
     pub fn badge(self) -> &'static str {
         match self {
@@ -290,6 +294,7 @@ impl HfpState {
 }
 
 /// Snapshot of a paired Bluetooth Hands-Free (`PhoneLineTransportDevice`) endpoint.
+#[cfg(any(feature = "hfp", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HfpDeviceInfo {
     pub id: String,
@@ -301,6 +306,7 @@ pub struct HfpDeviceInfo {
     pub last_message: String,
 }
 
+#[cfg(any(feature = "hfp", test))]
 impl HfpDeviceInfo {
     pub fn new(id: String, name: String, has_package_identity: bool) -> Self {
         Self {
@@ -341,8 +347,11 @@ pub enum TrayStatus {
 pub struct AppState {
     pub config: Config,
     pub devices: Vec<DeviceInfo>,
+    #[cfg(any(feature = "hfp", test))]
     pub hfp_devices: Vec<HfpDeviceInfo>,
+    #[cfg(any(feature = "hfp", test))]
     pub has_package_identity: bool,
+    #[cfg(feature = "hfp")]
     pub package_full_name: Option<String>,
     pub manually_disconnected_id: Option<String>,
 }
@@ -352,8 +361,11 @@ impl AppState {
         Self {
             config,
             devices: Vec::new(),
+            #[cfg(any(feature = "hfp", test))]
             hfp_devices: Vec::new(),
+            #[cfg(any(feature = "hfp", test))]
             has_package_identity: false,
+            #[cfg(feature = "hfp")]
             package_full_name: None,
             manually_disconnected_id: None,
         }
@@ -384,6 +396,7 @@ impl AppState {
         }
     }
 
+    #[cfg(any(feature = "hfp", test))]
     pub fn upsert_hfp_device(&mut self, id: String, name: String) {
         if let Some(existing) = self.hfp_devices.iter_mut().find(|d| d.id == id) {
             existing.name = name;
@@ -393,10 +406,12 @@ impl AppState {
         }
     }
 
+    #[cfg(feature = "hfp")]
     pub fn remove_hfp_device(&mut self, id: &str) {
         self.hfp_devices.retain(|d| d.id != id);
     }
 
+    #[cfg(feature = "hfp")]
     pub fn update_hfp_status(
         &mut self,
         id: &str,

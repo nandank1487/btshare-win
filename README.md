@@ -1,19 +1,21 @@
 # btshare-win
 
-A lightweight **Windows 10 (2004+) / Windows 11** desktop & system-tray app written in **Rust (`windows-rs`)** that turns your laptop's **wired earphones, external speakers, wireless headphones, or built-in speakers** into a Bluetooth audio receiver for your phone.
+A lightweight, single-file **Windows 10 (2004+) / Windows 11** desktop & system-tray app written in **Rust (`windows-rs`)** that turns your laptop's **wired earphones, external speakers, wireless headphones, or built-in speakers** into a Bluetooth audio receiver for your phone.
+
+> **Current focus (`v0.3.0`):** High-quality **media audio transfer** (Phone → Laptop speakers/earphones) via Bluetooth A2DP Sink. Support for **calls, laptop microphone, and additional features** is planned for future updates.
 
 ---
 
 ## Highlights
 
-- **Ultra-lightweight:** Single ~350 KB `.exe`, zero external crates, statically linked CRT (`+crt-static`) — no `.NET`, no VC++ Redistributable.
-- **Modern Windows 11 UI (locked design):**
-  - Custom frameless title bar (draggable, Minimize, Close-to-tray, live `MSIX` / `Portable Mode` badge).
-  - Navigation rail: **`Devices`** | **`Calls & Mic`** | **`Settings`**.
-  - Compact **system tray dot icon** (Gray / Amber / Green) + quick flyout menu with **`Open App`**.
+- **Ultra-lightweight:** Single portable `.exe` (~315 KB), zero external crates, statically linked CRT (`+crt-static`) — no `.NET`, no VC++ Redistributable, no installer.
+- **Clean Windows 11 UI:**
+  - Frameless draggable title bar with live status dot, Minimize (`─`), and Close-to-tray (`×`).
+  - Simple navigation rail: **`Devices`** and **`Settings`**.
+  - Compact **system tray dot icon** (Gray / Amber / Green) + quick flyout with **`Open App`**.
   - Auto **Dark / Light** theme, DWM rounded corners, and per-monitor HiDPI scaling.
-- **Event-driven A2DP Sink:** Uses WinRT `AudioPlaybackConnection` + `DeviceWatcher` (no polling), exponential backoff (2s → 30s), and sleep/wake recovery (`WM_POWERBROADCAST`).
-- **Experimental HFP (Calls & Mic) support:** Includes native `PhoneLineTransportDevice` diagnostics + sparse MSIX registration (`msix/install-msix.ps1`) for testing `phoneLineTransportManagement` on Windows 11.
+- **Event-driven & low-power:** Uses WinRT `AudioPlaybackConnection` + `DeviceWatcher` (no polling), exponential backoff (2s → 30s), and sleep/wake recovery (`WM_POWERBROADCAST`).
+- **Set it once, forget it:** Tick **Start with Windows** in **`Settings`** to launch silently in the tray (`--background`) after every reboot.
 - **Optional portable mode:** Place an empty `portable.flag` file next to `btshare-win.exe` to store `config.ini` in the same folder instead of `%APPDATA%\btshare-win\config.ini`.
 
 ---
@@ -21,27 +23,20 @@ A lightweight **Windows 10 (2004+) / Windows 11** desktop & system-tray app writ
 ## Quick Start
 
 1. **Pair your phone once** in Windows **Settings → Bluetooth & devices**.
-2. **Run `btshare-win.exe`** (from GitHub Releases or `release-versions\v0.2.5\`).
-3. Use the **`Devices`** tab (or click the tray dot icon) to connect your phone — it is saved automatically as your preferred device.
-4. Tick **Start with Windows** in **`Settings`** to launch silently in the tray (`--background`) after every reboot.
+2. **Download & run `btshare-win.exe`** from the [Releases](https://github.com/nandank1487/btshare-win/releases) page (or `release-versions\v0.3.0\`).
+3. Click **`Connect`** next to your phone on the **`Devices`** tab (or from the tray dot icon). It is saved automatically as your preferred device.
+4. Tick **Start with Windows** in **`Settings`** if you want it running quietly after every reboot.
+5. Plug in your wired earphones (or switch Windows' default playback device to any speaker/headset). Your phone's audio routes automatically.
 
 ---
 
-## Microphone & Phone Calls (HFP)
+## Calls & Microphone (Coming in Future)
 
-| Feature | Status on Windows |
-| :--- | :--- |
-| **Music / Media Audio (Phone → Laptop)** | Works directly via WinRT `AudioPlaybackConnection` (A2DP Sink). |
-| **Calls & Laptop Mic (Phone ↔ Laptop)** | Windows requires package identity + restricted capability `phoneLineTransportManagement`. Use **`msix/install-msix.ps1`** (with Developer Mode ON) to register the sparse MSIX package and test via the **`Calls & Mic`** tab. |
+This release focuses strictly on **Bluetooth media audio (Phone → Laptop)**. Calls and microphone support (HFP Hands-Free) are planned for a future update:
 
-```powershell
-# Register sparse MSIX identity (requires Windows Developer Mode ON, no admin cert needed)
-cd C:\Users\ASUS\Documents\btshare-win
-.\msix\install-msix.ps1
-
-# Remove sparse MSIX registration anytime
-.\msix\install-msix.ps1 -Uninstall
-```
+- On **Windows 11 (22H2+)**, Microsoft restricts `PhoneLineTransportDevice` registration (`IsRegistered()` stays `false` and `ConnectAsync()` returns `false` even with MSIX package identity and `phoneLineTransportManagement`), and raw Bluetooth SCO audio is limited to kernel-mode drivers (`BthHfAud`).
+- **Interim option for calls & mic:** You can use **Microsoft Phone Link** alongside `btshare-win` (with notifications/photos/messages turned off in Phone Link if you only want calls).
+- **For contributors:** The experimental HFP diagnostic code and sparse MSIX manifest (`msix/`) remain in the repo behind the optional Cargo feature `--features hfp` (disabled by default in release builds).
 
 ---
 
@@ -52,17 +47,17 @@ btshare-win/
 ├── .cargo/config.toml              # Static CRT (+crt-static) for zero-dep .exe
 ├── .github/workflows/release.yml   # Automated Windows release workflow
 ├── .gitignore                      # Ignores target/, dist/, HANDOFF.md, release-versions/, msix/out/
-├── Cargo.toml                      # Version 0.2.5 + Windows-only `windows` crate
+├── Cargo.toml                      # Version 0.3.0 + Windows-only `windows` crate + optional `hfp` feature
 ├── Cargo.lock
 ├── README.md
-├── msix/
-│   ├── AppxManifest.xml            # Sparse MSIX manifest (phoneLineTransportManagement)
-│   └── install-msix.ps1            # Cert-free Developer Mode registration helper
+├── msix/                           # Optional sparse MSIX assets for future `--features hfp` work
+│   ├── AppxManifest.xml
+│   └── install-msix.ps1
 └── src/
     ├── main.rs                     # Entry point, single-instance guard, DPI, COM init, error dialog
-    ├── core.rs                     # Config, ReconnectBackoff, AppState (A2DP + HFP) + unit tests
-    ├── bluetooth.rs                # WinRT A2DP Sink + HFP PhoneLineTransportDevice engine
-    └── tray.rs                     # Locked Windows 11 desktop window, tray icon & quick flyout
+    ├── core.rs                     # Config, ReconnectBackoff, AppState + unit tests
+    ├── bluetooth.rs                # WinRT A2DP Sink engine (+ feature-gated HFP code)
+    └── tray.rs                     # Windows 11 desktop window, tray icon & quick flyout
 ```
 
 ---
@@ -74,9 +69,12 @@ btshare-win/
 cargo test --release
 cargo build --release
 
+# Optional: compile with dormant experimental HFP diagnostics
+cargo build --release --features hfp
+
 # Trigger automated GitHub Release
-git tag v0.2.5
-git push origin v0.2.5
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Zero-dependency core unit tests also run directly on Linux/macOS:
@@ -94,7 +92,6 @@ rustc --edition 2021 --test src/core.rs -o /tmp/btshare-win-tests && /tmp/btshar
 ```ini
 # btshare-win configuration
 auto_connect = true
-auto_connect_hfp = true
 show_notifications = false
 preferred_device_id =
 preferred_device_name = Pixel 8
@@ -105,5 +102,6 @@ preferred_device_name = Pixel 8
 ## Troubleshooting
 
 - **Tray icon hidden:** Click the **`^`** hidden icons caret in the Windows taskbar. Double-clicking `btshare-win.exe` brings the main window forward.
+- **Phone doesn't appear:** Confirm it's paired in **Bluetooth Settings**, Bluetooth is on, and Windows is **10 (2004 / build 19041) or newer**.
 - **No sound in wired earphones:** `btshare-win` routes to Windows' **Default Playback Device** — check the taskbar speaker menu.
-- **Uninstall:** Untick **Start with Windows**, click **Quit App**, optionally run `.\msix\install-msix.ps1 -Uninstall`, and delete `btshare-win.exe`.
+- **Uninstall:** Untick **Start with Windows**, click **Quit App**, and delete `btshare-win.exe` (and `%APPDATA%\btshare-win` if used).

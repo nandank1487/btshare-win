@@ -9,7 +9,7 @@
   <Identity
     Name="btshare-win"
     Publisher="CN=btshare-win-dev"
-    Version="0.2.5.0" />
+    Version="0.3.0.0" />
 
   <Properties>
     <DisplayName>btshare-win</DisplayName>

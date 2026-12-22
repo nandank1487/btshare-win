@@ -7,21 +7,28 @@ use std::collections::HashMap;
 use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::thread;
 
-use windows::core::{HSTRING, PWSTR, Result};
+use windows::core::{HSTRING, Result};
+#[cfg(feature = "hfp")]
+use windows::core::PWSTR;
+#[cfg(feature = "hfp")]
 use windows::ApplicationModel::Calls::{
     PhoneLineTransportDevice, TransportDeviceAudioRoutingStatus,
 };
-use windows::Devices::Enumeration::{
-    DeviceAccessStatus, DeviceInformation, DeviceInformationUpdate, DeviceWatcher,
-};
+#[cfg(feature = "hfp")]
+use windows::Devices::Enumeration::DeviceAccessStatus;
+use windows::Devices::Enumeration::{DeviceInformation, DeviceInformationUpdate, DeviceWatcher};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Audio::{
     AudioPlaybackConnection, AudioPlaybackConnectionOpenResultStatus, AudioPlaybackConnectionState,
 };
+#[cfg(feature = "hfp")]
 use windows::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
+#[cfg(feature = "hfp")]
 use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 
-use crate::core::{ConnectionState, HfpState};
+use crate::core::ConnectionState;
+#[cfg(feature = "hfp")]
+use crate::core::HfpState;
 
 /// Events emitted from background WinRT callbacks to the UI thread.
 #[derive(Debug, Clone)]
@@ -37,13 +44,16 @@ pub enum BackendEvent {
         id: String,
         state: ConnectionState,
     },
+    #[cfg(feature = "hfp")]
     HfpDeviceAdded {
         id: String,
         name: String,
     },
+    #[cfg(feature = "hfp")]
     HfpDeviceRemoved {
         id: String,
     },
+    #[cfg(feature = "hfp")]
     HfpStatusChanged {
         id: String,
         state: HfpState,
@@ -55,6 +65,7 @@ pub enum BackendEvent {
 }
 
 /// Returns the MSIX package full name if running with package identity, or `None` if unpackaged.
+#[cfg(feature = "hfp")]
 pub fn current_package_full_name() -> Option<String> {
     unsafe {
         let mut len: u32 = 0;
@@ -255,15 +266,17 @@ impl Drop for A2dpManager {
 }
 
 // ---------------------------------------------------------------------------
-// HFP Hands-Free Manager (calls & laptop microphone via PhoneLineTransportDevice)
+// HFP Hands-Free Manager (experimental, behind `--features hfp`)
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "hfp")]
 pub struct HfpManager {
     watcher: Option<DeviceWatcher>,
     tx: Sender<BackendEvent>,
     on_event_notify: Arc<dyn Fn() + Send + Sync>,
 }
 
+#[cfg(feature = "hfp")]
 impl HfpManager {
     pub fn start(
         tx: Sender<BackendEvent>,
@@ -399,80 +412,85 @@ impl HfpManager {
 
             let reg_err = dev.RegisterApp().err();
             let is_reg = dev.IsRegistered().unwrap_or(false);
-            if !is_reg {
-                let msg = match reg_err {
-                    Some(e) => format!(
-                        "RegisterApp() failed ({e}); IsRegistered() = false. Windows 11 blocked third-party HFP registration."
-                    ),
-                    None => "RegisterApp() returned Ok, but IsRegistered() stayed false (known Windows 11 22H2+ broker block for non-Microsoft apps)."
-                        .to_string(),
-                };
-                emit(
-                    HfpState::RegistrationBlocked,
-                    access_str,
-                    false,
-                    routing_label(&dev),
-                    msg,
-                );
-                return;
-            }
 
-            // Connect the HFP Service Level Connection + audio routing.
-            let connected = match dev.ConnectAsync().and_then(|op| op.join()) {
-                Ok(ok) => ok,
+            // Even if IsRegistered() stays false on Windows 11 22H2+, still attempt
+            // ConnectAsync() so we know for certain whether the transport itself connects.
+            let connect_res = dev.ConnectAsync().and_then(|op| op.join());
+            let routing = routing_label(&dev);
+
+            match connect_res {
+                Ok(true) => {
+                    let tx_rt = tx.clone();
+                    let notify_rt = notify.clone();
+                    let id_rt = device_id.clone();
+                    let access_rt = access_str.clone();
+                    let _ = dev.AudioRoutingStatusChanged(&TypedEventHandler::<
+                        PhoneLineTransportDevice,
+                        _,
+                    >::new(move |sender, _| {
+                        if let Some(s) = sender.as_ref() {
+                            let r = routing_label(s);
+                            let _ = tx_rt.send(BackendEvent::HfpStatusChanged {
+                                id: id_rt.clone(),
+                                state: HfpState::Connected,
+                                access_detail: access_rt.clone(),
+                                registered: s.IsRegistered().unwrap_or(false),
+                                routing_detail: r.clone(),
+                                last_message: format!("HFP audio routing updated: {r}"),
+                            });
+                            notify_rt();
+                        }
+                        Ok(())
+                    }));
+
+                    emit(
+                        HfpState::Connected,
+                        access_str,
+                        is_reg || dev.IsRegistered().unwrap_or(false),
+                        routing,
+                        "Hands-Free (calls & laptop mic) connected!".to_string(),
+                    );
+                }
+                Ok(false) => {
+                    let msg = if !is_reg {
+                        match reg_err {
+                            Some(e) => format!(
+                                "RegisterApp() failed ({e}), IsRegistered()=false, ConnectAsync()=false."
+                            ),
+                            None => "RegisterApp()=Ok, IsRegistered()=false, ConnectAsync()=false (Windows 11 broker refused third-party HFP registration)."
+                                .to_string(),
+                        }
+                    } else {
+                        "Registered OK, but ConnectAsync() returned false. Check phone is in range and Hands-Free is enabled."
+                            .to_string()
+                    };
+                    emit(
+                        if is_reg {
+                            HfpState::Error
+                        } else {
+                            HfpState::RegistrationBlocked
+                        },
+                        access_str,
+                        is_reg,
+                        routing,
+                        msg,
+                    );
+                }
                 Err(e) => {
                     emit(
-                        HfpState::Error,
+                        if is_reg {
+                            HfpState::Error
+                        } else {
+                            HfpState::RegistrationBlocked
+                        },
                         access_str,
-                        true,
-                        routing_label(&dev),
-                        format!("Registered OK, but ConnectAsync() failed: {e}"),
+                        is_reg,
+                        routing,
+                        format!(
+                            "IsRegistered()={is_reg}, ConnectAsync() failed: {e}"
+                        ),
                     );
-                    return;
                 }
-            };
-
-            let routing = routing_label(&dev);
-            if connected {
-                // Subscribe to live routing changes while connected.
-                let tx_rt = tx.clone();
-                let notify_rt = notify.clone();
-                let id_rt = device_id.clone();
-                let access_rt = access_str.clone();
-                let _ = dev.AudioRoutingStatusChanged(&TypedEventHandler::<
-                    PhoneLineTransportDevice,
-                    _,
-                >::new(move |sender, _| {
-                    if let Some(s) = sender.as_ref() {
-                        let r = routing_label(s);
-                        let _ = tx_rt.send(BackendEvent::HfpStatusChanged {
-                            id: id_rt.clone(),
-                            state: HfpState::Connected,
-                            access_detail: access_rt.clone(),
-                            registered: true,
-                            routing_detail: r.clone(),
-                            last_message: format!("HFP audio routing updated: {r}"),
-                        });
-                        notify_rt();
-                    }
-                    Ok(())
-                }));
-
-                emit(
-                    HfpState::Connected,
-                    access_str,
-                    true,
-                    routing,
-                    "Hands-Free (calls & laptop mic) connected!".to_string(),
-                );
-            } else {
-                emit(
-                    HfpState::Error,
-                    access_str,
-                    true,
-                    routing,
-                    "Registered OK, but ConnectAsync() returned false. Check phone is in range and Hands-Free is enabled.".to_string(),
-                );
             }
         });
     }
@@ -511,6 +529,7 @@ impl HfpManager {
     }
 }
 
+#[cfg(feature = "hfp")]
 impl Drop for HfpManager {
     fn drop(&mut self) {
         if let Some(watcher) = &self.watcher {
@@ -519,6 +538,7 @@ impl Drop for HfpManager {
     }
 }
 
+#[cfg(feature = "hfp")]
 fn format_access_status(status: DeviceAccessStatus) -> String {
     match status {
         DeviceAccessStatus::Allowed => "Allowed".to_string(),
@@ -528,6 +548,7 @@ fn format_access_status(status: DeviceAccessStatus) -> String {
     }
 }
 
+#[cfg(feature = "hfp")]
 fn routing_label(dev: &PhoneLineTransportDevice) -> String {
     match dev.AudioRoutingStatus() {
         Ok(TransportDeviceAudioRoutingStatus::CanRouteToLocalDevice) => {

@@ -71,10 +71,16 @@ fn run_windows() -> windows::core::Result<()> {
 
     let path = core::config_path();
     let config = core::Config::load_from(&path);
+    #[cfg(feature = "hfp")]
     let mut state = core::AppState::new(config);
-    let pkg = bluetooth::current_package_full_name();
-    state.has_package_identity = pkg.is_some();
-    state.package_full_name = pkg;
+    #[cfg(not(feature = "hfp"))]
+    let state = core::AppState::new(config);
+    #[cfg(feature = "hfp")]
+    {
+        let pkg = bluetooth::current_package_full_name();
+        state.has_package_identity = pkg.is_some();
+        state.package_full_name = pkg;
+    }
 
     let result = tray::run_app_loop(state, path, !start_in_background);
 

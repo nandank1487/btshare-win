@@ -53,8 +53,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MINIMIZEBOX, WS_POPUP,
 };
 
-use crate::bluetooth::{A2dpManager, BackendEvent, HfpManager};
-use crate::core::{AppState, ConnectionState, HfpState, ReconnectBackoff, TrayStatus};
+use crate::bluetooth::{A2dpManager, BackendEvent};
+#[cfg(feature = "hfp")]
+use crate::bluetooth::HfpManager;
+use crate::core::{AppState, ConnectionState, ReconnectBackoff, TrayStatus};
+#[cfg(feature = "hfp")]
+use crate::core::HfpState;
 
 pub const WM_TRAYICON: u32 = WM_USER + 1;
 pub const WM_BACKEND_EVENT: u32 = WM_APP + 1;
@@ -89,6 +93,7 @@ const SECTION_H: i32 = 24;
 const DEVICE_CARD_H: i32 = 62;
 const DEVICE_GAP: i32 = 8;
 const EMPTY_CARD_H: i32 = 54;
+#[cfg(feature = "hfp")]
 const MIC_CARD_H: i32 = 50;
 const DIVIDER_GAP: i32 = 12;
 const TOGGLE_ROW_H: i32 = 36;
@@ -110,6 +115,7 @@ pub fn activate_existing_instance() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NavTab {
     Devices,
+    #[cfg(feature = "hfp")]
     CallsMic,
     Settings,
 }
@@ -122,10 +128,13 @@ enum HitTarget {
     Nav(NavTab),
     // Shared actions
     Device(usize),
+    #[cfg(feature = "hfp")]
     HfpDevice(usize),
     OpenApp,
+    #[cfg(feature = "hfp")]
     OpenCallsTab,
     ToggleAutoConnect,
+    #[cfg(feature = "hfp")]
     ToggleAutoConnectHfp,
     ToggleAutoStart,
     ToggleNotifications,
@@ -163,7 +172,9 @@ struct Theme {
     amber: u32,
     amber_bg: u32,
     amber_text: u32,
+    #[cfg(feature = "hfp")]
     red_bg: u32,
+    #[cfg(feature = "hfp")]
     red_text: u32,
     idle_dot: u32,
     pill_bg: u32,
@@ -208,7 +219,9 @@ impl Theme {
             amber: rgb(0xF5, 0x9E, 0x0B),
             amber_bg: rgb(0x3A, 0x2D, 0x14),
             amber_text: rgb(0xFB, 0xBF, 0x24),
+            #[cfg(feature = "hfp")]
             red_bg: rgb(0x3D, 0x1F, 0x24),
+            #[cfg(feature = "hfp")]
             red_text: rgb(0xF8, 0x71, 0x71),
             idle_dot: rgb(0x88, 0x88, 0x96),
             pill_bg: rgb(0x30, 0x30, 0x3A),
@@ -245,7 +258,9 @@ impl Theme {
             amber: rgb(0xD9, 0x77, 0x06),
             amber_bg: rgb(0xFE, 0xF3, 0xC7),
             amber_text: rgb(0xB4, 0x53, 0x09),
+            #[cfg(feature = "hfp")]
             red_bg: rgb(0xFE, 0xE2, 0xE2),
+            #[cfg(feature = "hfp")]
             red_text: rgb(0xDC, 0x26, 0x26),
             idle_dot: rgb(0x80, 0x80, 0x8B),
             pill_bg: rgb(0xE4, 0xE6, 0xEE),
@@ -273,6 +288,7 @@ struct AppCtx {
     config_path: PathBuf,
     rx: Receiver<BackendEvent>,
     a2dp: A2dpManager,
+    #[cfg(feature = "hfp")]
     hfp: HfpManager,
     backoff: ReconnectBackoff,
     icons: TrayIcons,
@@ -417,7 +433,11 @@ pub fn run_app_loop(state: AppState, config_path: PathBuf, show_main_on_start: b
             );
         });
 
+        #[cfg(feature = "hfp")]
         let a2dp = A2dpManager::start(tx.clone(), notify.clone())?;
+        #[cfg(not(feature = "hfp"))]
+        let a2dp = A2dpManager::start(tx, notify)?;
+        #[cfg(feature = "hfp")]
         let hfp = HfpManager::start(tx, notify);
         let icons = TrayIcons::create()?;
 
@@ -447,6 +467,7 @@ pub fn run_app_loop(state: AppState, config_path: PathBuf, show_main_on_start: b
                 config_path,
                 rx,
                 a2dp,
+                #[cfg(feature = "hfp")]
                 hfp,
                 backoff: ReconnectBackoff::default_schedule(),
                 icons,
@@ -584,12 +605,16 @@ fn flyout_logical_height(device_count: usize) -> i32 {
     } else {
         (device_count as i32) * DEVICE_CARD_H + ((device_count - 1) as i32) * DEVICE_GAP
     };
+    #[cfg(feature = "hfp")]
+    let extra_h = DEVICE_GAP + MIC_CARD_H;
+    #[cfg(not(feature = "hfp"))]
+    let extra_h = 0;
+
     HEADER_H
         + 1
         + SECTION_H
         + devices_h
-        + DEVICE_GAP
-        + MIC_CARD_H
+        + extra_h
         + DIVIDER_GAP
         + 1
         + 6
@@ -1061,6 +1086,7 @@ fn handle_hit_action(target: HitTarget, src_hwnd: HWND, from_flyout: bool) {
             }
             show_main_window(None);
         }
+        #[cfg(feature = "hfp")]
         HitTarget::OpenCallsTab => {
             if from_flyout {
                 hide_flyout(src_hwnd);
@@ -1092,6 +1118,7 @@ fn handle_hit_action(target: HitTarget, src_hwnd: HWND, from_flyout: bool) {
             });
             refresh_visible_windows();
         }
+        #[cfg(feature = "hfp")]
         HitTarget::HfpDevice(index) => {
             CTX.with(|cell| {
                 if let Some(ctx) = cell.borrow_mut().as_mut() {
@@ -1122,6 +1149,7 @@ fn handle_hit_action(target: HitTarget, src_hwnd: HWND, from_flyout: bool) {
             });
             refresh_visible_windows();
         }
+        #[cfg(feature = "hfp")]
         HitTarget::ToggleAutoConnectHfp => {
             CTX.with(|cell| {
                 if let Some(ctx) = cell.borrow_mut().as_mut() {
@@ -1254,29 +1282,32 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
 
-    // Mode pill in titlebar (MSIX vs Portable).
-    let (mode_label, mode_bg, mode_fg) = if ctx.state.has_package_identity {
-        ("MSIX · HFP Ready", t.green_bg, t.green_text)
-    } else {
-        ("Portable Mode", t.pill_bg, t.text_secondary)
-    };
-    let mp_w = measure_text_width(mem_dc, font_small_bold, mode_label) + px(18, scale);
-    let mp_h = px(20, scale);
-    let mp_rect = RECT {
-        left: vx + vw + px(12, scale),
-        top: (tb_h - mp_h) / 2,
-        right: vx + vw + px(12, scale) + mp_w,
-        bottom: (tb_h + mp_h) / 2,
-    };
-    draw_round_rect(mem_dc, mp_rect, mp_h, mode_bg, None);
-    draw_text(
-        mem_dc,
-        font_small_bold,
-        mode_label,
-        mp_rect,
-        mode_fg,
-        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-    );
+    // Mode pill in titlebar (shown only when compiled with experimental `hfp` feature).
+    #[cfg(feature = "hfp")]
+    {
+        let (mode_label, mode_bg, mode_fg) = if ctx.state.has_package_identity {
+            ("MSIX · HFP Ready", t.green_bg, t.green_text)
+        } else {
+            ("Portable Mode", t.pill_bg, t.text_secondary)
+        };
+        let mp_w = measure_text_width(mem_dc, font_small_bold, mode_label) + px(18, scale);
+        let mp_h = px(20, scale);
+        let mp_rect = RECT {
+            left: vx + vw + px(12, scale),
+            top: (tb_h - mp_h) / 2,
+            right: vx + vw + px(12, scale) + mp_w,
+            bottom: (tb_h + mp_h) / 2,
+        };
+        draw_round_rect(mem_dc, mp_rect, mp_h, mode_bg, None);
+        draw_text(
+            mem_dc,
+            font_small_bold,
+            mode_label,
+            mp_rect,
+            mode_fg,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+    }
 
     // Window buttons (Minimize + Close-to-tray).
     let wb_w = px(44, scale);
@@ -1346,6 +1377,7 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
 
     let nav_items = [
         (NavTab::Devices, "Devices", "Media & phones"),
+        #[cfg(feature = "hfp")]
         (NavTab::CallsMic, "Calls & Mic", "HFP Hands-Free"),
         (NavTab::Settings, "Settings", "Startup & config"),
     ];
@@ -1492,7 +1524,10 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
                     t.text_secondary,
                     DT_LEFT | DT_WORDBREAK,
                 );
-                cy = card.bottom + px(14, scale);
+                #[cfg(feature = "hfp")]
+                {
+                    cy = card.bottom + px(14, scale);
+                }
             } else {
                 let pref_id = ctx.state.config.preferred_device_id.as_deref();
                 for (idx, device) in ctx.state.devices.iter().enumerate() {
@@ -1603,74 +1638,95 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
                 }
             }
 
-            // Quick jump card to Calls & Mic.
-            let jump = RECT {
-                left: cx,
-                top: cy + px(6, scale),
-                right: cr,
-                bottom: cy + px(62, scale),
-            };
-            let j_hover = ctx.main_hovered == Some(HitTarget::OpenCallsTab);
-            draw_round_rect(
-                mem_dc,
-                jump,
-                px(12, scale),
-                if j_hover { t.card_hover } else { t.card },
-                Some(t.card_border),
-            );
-            let hfp_badge = ctx
-                .state
-                .hfp_devices
-                .first()
-                .map(|d| d.state.badge())
-                .unwrap_or("Check");
-            draw_text(
-                mem_dc,
-                font_bold,
-                "Calls & Laptop Microphone (HFP)",
-                RECT {
-                    left: jump.left + px(16, scale),
-                    top: jump.top + px(8, scale),
-                    right: jump.right - px(110, scale),
-                    bottom: jump.top + px(28, scale),
-                },
-                t.text_primary,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-            );
-            draw_text(
-                mem_dc,
-                font_small,
-                "Open the Calls & Mic tab to register & test Hands-Free audio",
-                RECT {
-                    left: jump.left + px(16, scale),
-                    top: jump.top + px(29, scale),
-                    right: jump.right - px(110, scale),
-                    bottom: jump.bottom - px(8, scale),
-                },
-                t.text_secondary,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-            );
-            let bp = RECT {
-                left: jump.right - px(96, scale),
-                top: jump.top + px(16, scale),
-                right: jump.right - px(14, scale),
-                bottom: jump.bottom - px(16, scale),
-            };
-            draw_round_rect(mem_dc, bp, px(10, scale), t.amber_bg, None);
-            draw_text(
-                mem_dc,
-                font_small_bold,
-                hfp_badge,
-                bp,
-                t.amber_text,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-            ctx.main_hits.push(HitRegion {
-                rect: jump,
-                target: HitTarget::OpenCallsTab,
-            });
+            #[cfg(feature = "hfp")]
+            {
+                // Quick jump card to Calls & Mic.
+                let jump = RECT {
+                    left: cx,
+                    top: cy + px(6, scale),
+                    right: cr,
+                    bottom: cy + px(62, scale),
+                };
+                let j_hover = ctx.main_hovered == Some(HitTarget::OpenCallsTab);
+                draw_round_rect(
+                    mem_dc,
+                    jump,
+                    px(12, scale),
+                    if j_hover { t.card_hover } else { t.card },
+                    Some(t.card_border),
+                );
+                let hfp_badge = ctx
+                    .state
+                    .hfp_devices
+                    .first()
+                    .map(|d| d.state.badge())
+                    .unwrap_or("Check");
+                draw_text(
+                    mem_dc,
+                    font_bold,
+                    "Calls & Laptop Microphone (HFP)",
+                    RECT {
+                        left: jump.left + px(16, scale),
+                        top: jump.top + px(8, scale),
+                        right: jump.right - px(110, scale),
+                        bottom: jump.top + px(28, scale),
+                    },
+                    t.text_primary,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_text(
+                    mem_dc,
+                    font_small,
+                    "Open the Calls & Mic tab to register & test Hands-Free audio",
+                    RECT {
+                        left: jump.left + px(16, scale),
+                        top: jump.top + px(29, scale),
+                        right: jump.right - px(110, scale),
+                        bottom: jump.bottom - px(8, scale),
+                    },
+                    t.text_secondary,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+                let bp = RECT {
+                    left: jump.right - px(96, scale),
+                    top: jump.top + px(16, scale),
+                    right: jump.right - px(14, scale),
+                    bottom: jump.bottom - px(16, scale),
+                };
+                draw_round_rect(mem_dc, bp, px(10, scale), t.amber_bg, None);
+                draw_text(
+                    mem_dc,
+                    font_small_bold,
+                    hfp_badge,
+                    bp,
+                    t.amber_text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                ctx.main_hits.push(HitRegion {
+                    rect: jump,
+                    target: HitTarget::OpenCallsTab,
+                });
+            }
+
+            #[cfg(not(feature = "hfp"))]
+            {
+                draw_text(
+                    mem_dc,
+                    font_small,
+                    "Media audio (A2DP) · Call & mic support coming in a future update",
+                    RECT {
+                        left: cx,
+                        top: h - px(34, scale),
+                        right: cr,
+                        bottom: h - px(12, scale),
+                    },
+                    t.text_muted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+            }
         }
 
+        #[cfg(feature = "hfp")]
         NavTab::CallsMic => {
             draw_text(
                 mem_dc,
@@ -1995,20 +2051,13 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
             );
             cy += px(38, scale);
 
-            let card = RECT {
-                left: cx,
-                top: cy,
-                right: cr,
-                bottom: cy + px(TOGGLE_ROW_H * 4 + 16, scale),
-            };
-            draw_round_rect(mem_dc, card, px(12, scale), t.card, Some(t.card_border));
-
             let toggles = [
                 (
                     "Auto-connect media audio (A2DP)",
                     ctx.state.config.auto_connect,
                     HitTarget::ToggleAutoConnect,
                 ),
+                #[cfg(feature = "hfp")]
                 (
                     "Auto-connect calls & mic (HFP)",
                     ctx.state.config.auto_connect_hfp,
@@ -2025,6 +2074,15 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
                     HitTarget::ToggleNotifications,
                 ),
             ];
+            let toggle_count = toggles.len() as i32;
+            let card = RECT {
+                left: cx,
+                top: cy,
+                right: cr,
+                bottom: cy + px(TOGGLE_ROW_H * toggle_count + 16, scale),
+            };
+            draw_round_rect(mem_dc, card, px(12, scale), t.card, Some(t.card_border));
+
             let mut ty = card.top + px(8, scale);
             for (i, (label, enabled, target)) in toggles.into_iter().enumerate() {
                 let row = RECT {
@@ -2051,7 +2109,7 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
                 );
                 draw_toggle(mem_dc, card.right - px(16, scale), row.top + (px(TOGGLE_ROW_H, scale) - px(20, scale)) / 2, scale, enabled, t);
                 ctx.main_hits.push(HitRegion { rect: row, target });
-                if i < 3 {
+                if i + 1 < toggle_count as usize {
                     draw_hline(mem_dc, card.left + px(16, scale), card.right - px(16, scale), row.bottom, t.divider);
                 }
                 ty = row.bottom;
@@ -2099,7 +2157,7 @@ unsafe fn paint_main_window(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
             let flex_w = (cr - cx - exit_w - gap * 2) / 2;
             for (rect, label, target, danger) in [
                 (RECT { left: cx, top: cy, right: cx + flex_w, bottom: cy + bh }, "Bluetooth Settings", HitTarget::BtnBluetooth, false),
-                (RECT { left: cx + flex_w + gap, top: cy, right: cx + flex_w * 2 + gap, bottom: cy + bh }, "Sound / Mic Settings", HitTarget::BtnSound, false),
+                (RECT { left: cx + flex_w + gap, top: cy, right: cx + flex_w * 2 + gap, bottom: cy + bh }, "Sound Settings", HitTarget::BtnSound, false),
                 (RECT { left: cr - exit_w, top: cy, right: cr, bottom: cy + bh }, "Quit App", HitTarget::BtnExit, true),
             ] {
                 let hv = ctx.main_hovered == Some(target);
@@ -2252,20 +2310,24 @@ unsafe fn paint_flyout(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
         }
     }
 
-    y += px(DEVICE_GAP, scale);
-    let mic_card = RECT { left: pad, top: y, right: content_r, bottom: y + px(MIC_CARD_H, scale) };
-    let mic_hover = ctx.flyout_hovered == Some(HitTarget::OpenCallsTab);
-    draw_round_rect(mem_dc, mic_card, px(14, scale), if mic_hover { t.card_hover } else { t.card }, Some(t.card_border));
-    let badge_text = ctx.state.hfp_devices.first().map(|d| d.state.badge()).unwrap_or("HFP");
-    let bw = measure_text_width(mem_dc, font_small_bold, badge_text) + px(16, scale);
-    let badge = RECT { left: mic_card.right - px(11, scale) - bw, top: mic_card.top + px(9, scale), right: mic_card.right - px(11, scale), bottom: mic_card.top + px(28, scale) };
-    draw_round_rect(mem_dc, badge, px(10, scale), t.amber_bg, None);
-    draw_text(mem_dc, font_small_bold, badge_text, badge, t.amber_text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    draw_text(mem_dc, font_bold, "Calls & Mic (HFP)", RECT { left: mic_card.left + px(12, scale), top: mic_card.top + px(8, scale), right: badge.left - px(6, scale), bottom: mic_card.top + px(27, scale) }, t.text_primary, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    draw_text(mem_dc, font_small, "Click to open diagnostics & connect HFP", RECT { left: mic_card.left + px(12, scale), top: mic_card.top + px(27, scale), right: mic_card.right - px(12, scale), bottom: mic_card.bottom - px(7, scale) }, t.text_secondary, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    ctx.flyout_hits.push(HitRegion { rect: mic_card, target: HitTarget::OpenCallsTab });
+    #[cfg(feature = "hfp")]
+    {
+        y += px(DEVICE_GAP, scale);
+        let mic_card = RECT { left: pad, top: y, right: content_r, bottom: y + px(MIC_CARD_H, scale) };
+        let mic_hover = ctx.flyout_hovered == Some(HitTarget::OpenCallsTab);
+        draw_round_rect(mem_dc, mic_card, px(14, scale), if mic_hover { t.card_hover } else { t.card }, Some(t.card_border));
+        let badge_text = ctx.state.hfp_devices.first().map(|d| d.state.badge()).unwrap_or("HFP");
+        let bw = measure_text_width(mem_dc, font_small_bold, badge_text) + px(16, scale);
+        let badge = RECT { left: mic_card.right - px(11, scale) - bw, top: mic_card.top + px(9, scale), right: mic_card.right - px(11, scale), bottom: mic_card.top + px(28, scale) };
+        draw_round_rect(mem_dc, badge, px(10, scale), t.amber_bg, None);
+        draw_text(mem_dc, font_small_bold, badge_text, badge, t.amber_text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        draw_text(mem_dc, font_bold, "Calls & Mic (HFP)", RECT { left: mic_card.left + px(12, scale), top: mic_card.top + px(8, scale), right: badge.left - px(6, scale), bottom: mic_card.top + px(27, scale) }, t.text_primary, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(mem_dc, font_small, "Click to open diagnostics & connect HFP", RECT { left: mic_card.left + px(12, scale), top: mic_card.top + px(27, scale), right: mic_card.right - px(12, scale), bottom: mic_card.bottom - px(7, scale) }, t.text_secondary, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        ctx.flyout_hits.push(HitRegion { rect: mic_card, target: HitTarget::OpenCallsTab });
+        y = mic_card.bottom;
+    }
 
-    y = mic_card.bottom + px(DIVIDER_GAP, scale);
+    y += px(DIVIDER_GAP, scale);
     draw_hline(mem_dc, 0, w, y, t.divider);
     y += 1 + px(6, scale);
 
@@ -2295,7 +2357,7 @@ unsafe fn paint_flyout(hwnd: HWND, hdc: HDC, ctx: &mut AppCtx) {
     let flex_w = (content_r - pad - exit_w - gap * 2) / 2;
     for (rect, label, target, danger) in [
         (RECT { left: pad, top: by, right: pad + flex_w, bottom: by + bh }, "Open App", HitTarget::OpenApp, false),
-        (RECT { left: pad + flex_w + gap, top: by, right: pad + flex_w * 2 + gap, bottom: by + bh }, "Sound / Mic", HitTarget::BtnSound, false),
+        (RECT { left: pad + flex_w + gap, top: by, right: pad + flex_w * 2 + gap, bottom: by + bh }, "Sound", HitTarget::BtnSound, false),
         (RECT { left: content_r - exit_w, top: by, right: content_r, bottom: by + bh }, "Exit", HitTarget::BtnExit, true),
     ] {
         let hv = ctx.flyout_hovered == Some(target);
@@ -2464,6 +2526,7 @@ fn process_backend_events(ctx: &mut AppCtx) {
                     ConnectionState::Connecting => {}
                 }
             }
+            #[cfg(feature = "hfp")]
             BackendEvent::HfpDeviceAdded { id, name } => {
                 let is_new = !ctx.state.hfp_devices.iter().any(|d| d.id == id);
                 ctx.state.upsert_hfp_device(id.clone(), name);
@@ -2471,9 +2534,11 @@ fn process_backend_events(ctx: &mut AppCtx) {
                     ctx.hfp.connect(id);
                 }
             }
+            #[cfg(feature = "hfp")]
             BackendEvent::HfpDeviceRemoved { id } => {
                 ctx.state.remove_hfp_device(&id);
             }
+            #[cfg(feature = "hfp")]
             BackendEvent::HfpStatusChanged {
                 id,
                 state,

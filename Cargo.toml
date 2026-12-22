@@ -1,8 +1,8 @@
 [package]
 name = "btshare-win"
-version = "0.2.5"
+version = "0.3.0"
 edition = "2021"
-description = "Lightweight Windows tray utility that turns your laptop's speakers, wired earphones, and mic into a Bluetooth audio receiver for your phone."
+description = "Lightweight Windows tray and desktop utility that turns your laptop's speakers or wired earphones into a Bluetooth audio receiver for your phone."
 license = "MIT"
 readme = "README.md"
 
@@ -10,9 +10,12 @@ readme = "README.md"
 name = "btshare-win"
 path = "src/main.rs"
 
+[features]
+default = []
+hfp = ["windows/ApplicationModel_Calls", "windows/Win32_Storage_Packaging_Appx"]
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
-    "ApplicationModel_Calls",
     "Foundation",
     "Foundation_Collections",
     "Devices_Enumeration",
@@ -23,7 +26,6 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
-    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
