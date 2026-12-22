@@ -20,13 +20,12 @@ fn main() {
     {
         let path = core::config_path();
         let cfg = core::Config::load_from(&path);
-        println!("btshare-win is a Windows 10 (2004+) / Windows 11 tray utility.");
+        println!("btshare-win is a Windows 10 (2004+) / Windows 11 audio receiver.");
         println!("Config path: {}", path.display());
         println!(
-            "Loaded defaults -> auto_connect={}, show_notifications={}",
-            cfg.auto_connect, cfg.show_notifications
+            "Loaded defaults -> auto_connect={}, auto_connect_hfp={}, show_notifications={}",
+            cfg.auto_connect, cfg.auto_connect_hfp, cfg.show_notifications
         );
-        println!("See README.md for build instructions targeting Windows.");
     }
 }
 
@@ -46,16 +45,25 @@ fn run_windows() -> windows::core::Result<()> {
         }
     }
 
+    let start_in_background = std::env::args().any(|a| a == "--background");
+
     let handle = unsafe { CreateMutexW(None, true, w!("Local\\btshare-win_SingleInstance"))? };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         unsafe {
             let _ = CloseHandle(handle);
         }
-        // Already running: pop open its tray menu so relaunching gives visible feedback.
+        // Already running: bring the main app window forward so relaunching always shows UI.
         tray::activate_existing_instance();
         return Ok(());
     }
     let _guard = SingleInstanceGuard(handle);
+
+    // Crisp per-monitor DPI scaling before creating any windows.
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        );
+    }
 
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -63,9 +71,12 @@ fn run_windows() -> windows::core::Result<()> {
 
     let path = core::config_path();
     let config = core::Config::load_from(&path);
-    let state = core::AppState::new(config);
+    let mut state = core::AppState::new(config);
+    let pkg = bluetooth::current_package_full_name();
+    state.has_package_identity = pkg.is_some();
+    state.package_full_name = pkg;
 
-    let result = tray::run_tray_loop(state, path);
+    let result = tray::run_app_loop(state, path, !start_in_background);
 
     unsafe {
         CoUninitialize();

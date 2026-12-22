@@ -1,4 +1,4 @@
-//! Platform-neutral core: config, reconnect backoff, and application state.
+//! Platform-neutral core: config, reconnect backoff, and application state (A2DP + HFP).
 //! Kept zero-dependency so unit tests compile and run anywhere.
 
 use std::env;
@@ -14,8 +14,10 @@ use std::time::{Duration, Instant};
 /// Application settings persisted across reboots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// Automatically connect to preferred paired devices when detected or after wake.
+    /// Automatically connect media audio (A2DP Sink) to the preferred phone.
     pub auto_connect: bool,
+    /// Automatically attempt Hands-Free (HFP calls & mic) connection when packaged.
+    pub auto_connect_hfp: bool,
     /// Show a Windows tray notification when a phone connects or disconnects.
     pub show_notifications: bool,
     /// Optional preferred Bluetooth device ID (WinRT `DeviceInformation.Id`).
@@ -28,6 +30,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             auto_connect: true,
+            auto_connect_hfp: true,
             show_notifications: false,
             preferred_device_id: None,
             preferred_device_name: None,
@@ -53,6 +56,11 @@ impl Config {
                 "auto_connect" => {
                     if let Some(b) = parse_bool(value) {
                         cfg.auto_connect = b;
+                    }
+                }
+                "auto_connect_hfp" => {
+                    if let Some(b) = parse_bool(value) {
+                        cfg.auto_connect_hfp = b;
                     }
                 }
                 "show_notifications" => {
@@ -85,6 +93,7 @@ impl Config {
         let mut out = String::new();
         out.push_str("# btshare-win configuration\n");
         out.push_str(&format!("auto_connect = {}\n", self.auto_connect));
+        out.push_str(&format!("auto_connect_hfp = {}\n", self.auto_connect_hfp));
         out.push_str(&format!(
             "show_notifications = {}\n",
             self.show_notifications
@@ -174,7 +183,6 @@ pub struct ReconnectBackoff {
 }
 
 impl ReconnectBackoff {
-    /// Creates a backoff schedule with default intervals (2s -> 30s cap).
     pub fn default_schedule() -> Self {
         Self::new(Duration::from_secs(2), Duration::from_secs(30))
     }
@@ -188,13 +196,11 @@ impl ReconnectBackoff {
         }
     }
 
-    /// Computes the next retry delay without mutating state.
     pub fn delay_for_attempt(&self, attempt_index: u32) -> Duration {
         let multiplier = 1u32.checked_shl(attempt_index.min(16)).unwrap_or(u32::MAX);
         self.initial.saturating_mul(multiplier).min(self.max)
     }
 
-    /// Schedules the next retry starting from `now`.
     pub fn schedule_next(&mut self, now: Instant) -> Duration {
         let delay = self.delay_for_attempt(self.attempts);
         self.attempts = self.attempts.saturating_add(1);
@@ -202,7 +208,6 @@ impl ReconnectBackoff {
         delay
     }
 
-    /// Returns `true` when a scheduled retry is due at `now`.
     pub fn is_due(&self, now: Instant) -> bool {
         match self.next_attempt_at {
             Some(target) => now >= target,
@@ -210,13 +215,11 @@ impl ReconnectBackoff {
         }
     }
 
-    /// Clears the schedule immediately (e.g., on successful connection or manual disconnect).
     pub fn reset(&mut self) {
         self.attempts = 0;
         self.next_attempt_at = None;
     }
 
-    /// Forces an immediate retry on the next tick (e.g., after wake from sleep).
     pub fn trigger_now(&mut self, now: Instant) {
         self.attempts = 0;
         self.next_attempt_at = Some(now);
@@ -229,7 +232,7 @@ impl ReconnectBackoff {
 }
 
 // ---------------------------------------------------------------------------
-// AppState (discovered devices, tray status, auto-connect target selection)
+// AppState (A2DP media devices + HFP Hands-Free call/mic devices)
 // ---------------------------------------------------------------------------
 
 /// Current A2DP Sink connection state for a paired Bluetooth device.
@@ -252,12 +255,77 @@ impl ConnectionState {
     }
 }
 
-/// Snapshot of a paired Bluetooth audio source device (e.g., a phone).
+/// Snapshot of a paired Bluetooth A2DP media source device (e.g., a phone).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceInfo {
     pub id: String,
     pub name: String,
     pub state: ConnectionState,
+}
+
+/// Status of the Bluetooth Hands-Free (HFP) call & microphone transport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HfpState {
+    Idle,
+    Connecting,
+    Connected,
+    NeedsPackage,
+    DeniedBySystem,
+    RegistrationBlocked,
+    Error,
+}
+
+impl HfpState {
+    pub fn badge(self) -> &'static str {
+        match self {
+            Self::Idle => "Ready",
+            Self::Connecting => "Connecting",
+            Self::Connected => "Connected",
+            Self::NeedsPackage => "Needs MSIX",
+            Self::DeniedBySystem => "Denied",
+            Self::RegistrationBlocked => "OS Blocked",
+            Self::Error => "Error",
+        }
+    }
+}
+
+/// Snapshot of a paired Bluetooth Hands-Free (`PhoneLineTransportDevice`) endpoint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HfpDeviceInfo {
+    pub id: String,
+    pub name: String,
+    pub state: HfpState,
+    pub access_detail: String,
+    pub registered: bool,
+    pub routing_detail: String,
+    pub last_message: String,
+}
+
+impl HfpDeviceInfo {
+    pub fn new(id: String, name: String, has_package_identity: bool) -> Self {
+        Self {
+            id,
+            name,
+            state: if has_package_identity {
+                HfpState::Idle
+            } else {
+                HfpState::NeedsPackage
+            },
+            access_detail: if has_package_identity {
+                "Not checked yet".to_string()
+            } else {
+                "DeniedBySystem (no MSIX identity)".to_string()
+            },
+            registered: false,
+            routing_detail: "Unknown".to_string(),
+            last_message: if has_package_identity {
+                "Click Connect to test HFP registration & call audio.".to_string()
+            } else {
+                "Run msix/install-msix.ps1 once (Developer Mode ON) to grant phoneLineTransportManagement."
+                    .to_string()
+            },
+        }
+    }
 }
 
 /// Overall tray icon indicator state.
@@ -268,12 +336,14 @@ pub enum TrayStatus {
     Connected,
 }
 
-/// Coordinates discovered devices, preferences, and auto-connect selection.
+/// Coordinates discovered A2DP + HFP devices, preferences, and auto-connect selection.
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub config: Config,
     pub devices: Vec<DeviceInfo>,
-    /// Prevents auto-reconnect from immediately pulling back a device the user disconnected.
+    pub hfp_devices: Vec<HfpDeviceInfo>,
+    pub has_package_identity: bool,
+    pub package_full_name: Option<String>,
     pub manually_disconnected_id: Option<String>,
 }
 
@@ -282,11 +352,13 @@ impl AppState {
         Self {
             config,
             devices: Vec::new(),
+            hfp_devices: Vec::new(),
+            has_package_identity: false,
+            package_full_name: None,
             manually_disconnected_id: None,
         }
     }
 
-    /// Adds or updates a discovered Bluetooth source device, keeping list order stable.
     pub fn upsert_device(&mut self, id: String, name: String) {
         if let Some(existing) = self.devices.iter_mut().find(|d| d.id == id) {
             existing.name = name;
@@ -299,7 +371,6 @@ impl AppState {
         }
     }
 
-    /// Removes a device when unpaired or removed from Windows enumeration.
     pub fn remove_device(&mut self, id: &str) {
         self.devices.retain(|d| d.id != id);
         if self.manually_disconnected_id.as_deref() == Some(id) {
@@ -307,14 +378,43 @@ impl AppState {
         }
     }
 
-    /// Updates a device's connection state.
     pub fn set_device_state(&mut self, id: &str, state: ConnectionState) {
         if let Some(device) = self.devices.iter_mut().find(|d| d.id == id) {
             device.state = state;
         }
     }
 
-    /// Computes the aggregate tray status across all devices.
+    pub fn upsert_hfp_device(&mut self, id: String, name: String) {
+        if let Some(existing) = self.hfp_devices.iter_mut().find(|d| d.id == id) {
+            existing.name = name;
+        } else {
+            self.hfp_devices
+                .push(HfpDeviceInfo::new(id, name, self.has_package_identity));
+        }
+    }
+
+    pub fn remove_hfp_device(&mut self, id: &str) {
+        self.hfp_devices.retain(|d| d.id != id);
+    }
+
+    pub fn update_hfp_status(
+        &mut self,
+        id: &str,
+        state: HfpState,
+        access_detail: String,
+        registered: bool,
+        routing_detail: String,
+        last_message: String,
+    ) {
+        if let Some(dev) = self.hfp_devices.iter_mut().find(|d| d.id == id) {
+            dev.state = state;
+            dev.access_detail = access_detail;
+            dev.registered = registered;
+            dev.routing_detail = routing_detail;
+            dev.last_message = last_message;
+        }
+    }
+
     pub fn tray_status(&self) -> TrayStatus {
         if self
             .devices
@@ -333,7 +433,6 @@ impl AppState {
         }
     }
 
-    /// Returns a short tooltip string (kept under Windows' 128-character limit).
     pub fn tooltip(&self) -> String {
         if let Some(active) = self
             .devices
@@ -358,8 +457,6 @@ impl AppState {
         "btshare-win — Waiting for phone".to_string()
     }
 
-    /// Picks the best device to auto-connect to, if auto-connect is enabled and
-    /// nothing is currently connected or connecting.
     pub fn next_auto_connect_target(&self) -> Option<&DeviceInfo> {
         if !self.config.auto_connect {
             return None;
@@ -407,6 +504,7 @@ mod tests {
     fn round_trip_config() {
         let original = Config {
             auto_connect: false,
+            auto_connect_hfp: false,
             show_notifications: true,
             preferred_device_id: Some("BLUETOOTH#1234-5678".to_string()),
             preferred_device_name: Some("Pixel 8".to_string()),
@@ -428,6 +526,7 @@ mod tests {
         "#;
         let cfg = Config::parse(input);
         assert!(cfg.auto_connect);
+        assert!(cfg.auto_connect_hfp);
         assert!(!cfg.show_notifications);
         assert_eq!(cfg.preferred_device_id, None);
         assert_eq!(cfg.preferred_device_name.as_deref(), Some("Galaxy S24"));
@@ -527,5 +626,18 @@ mod tests {
         state.set_device_state("dev-1", ConnectionState::Connected);
         assert_eq!(state.tray_status(), TrayStatus::Connected);
         assert!(state.tooltip().contains("Pixel 8"));
+        assert_eq!(ConnectionState::Connected.label(), "Connected");
+    }
+
+    #[test]
+    fn hfp_device_reflects_package_identity() {
+        let mut unpackaged = AppState::new(Config::default());
+        unpackaged.upsert_hfp_device("hfp-1".into(), "Phone".into());
+        assert_eq!(unpackaged.hfp_devices[0].state, HfpState::NeedsPackage);
+
+        let mut packaged = AppState::new(Config::default());
+        packaged.has_package_identity = true;
+        packaged.upsert_hfp_device("hfp-1".into(), "Phone".into());
+        assert_eq!(packaged.hfp_devices[0].state, HfpState::Idle);
     }
 }

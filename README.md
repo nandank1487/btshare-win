@@ -1,20 +1,19 @@
 # btshare-win
 
-A tiny, zero-dependency **Windows 10 (2004+) / Windows 11** system-tray app written in **Rust (`windows-rs`)** that turns your laptop's **wired earphones, external speakers, wireless headphones, or built-in speakers** into a Bluetooth audio receiver for your phone — automatically in the background.
+A lightweight **Windows 10 (2004+) / Windows 11** desktop & system-tray app written in **Rust (`windows-rs`)** that turns your laptop's **wired earphones, external speakers, wireless headphones, or built-in speakers** into a Bluetooth audio receiver for your phone.
 
 ---
 
 ## Highlights
 
-- **Ultra-lightweight:** Single portable `.exe` (~300 KB), ~2–5 MB idle RAM, ~0% CPU when idle or connected.
-- **Zero prerequisites:** Statically linked CRT (`+crt-static`) on Windows MSVC — no `.NET`, no VC++ Redistributable, no installer.
-- **Set it once, forget it:** Tick **Start with Windows** in the tray menu to launch silently at sign-in (`HKCU\...\Run`, no admin needed).
-- **Automatic reconnect:** Event-driven via WinRT `DeviceWatcher` + `StateChanged` (no polling), exponential backoff (2s → 30s), and sleep/wake recovery (`WM_POWERBROADCAST`).
-- **Minimal UI:** Just a crisp colored dot in your system tray (or click `^` hidden icons):
-  - **Gray** — Waiting for phone
-  - **Amber** — Connecting
-  - **Green** — Connected & streaming
-- **Relaunch-friendly:** Double-clicking `btshare-win.exe` while it's already running opens its tray menu at the cursor.
+- **Ultra-lightweight:** Single ~350 KB `.exe`, zero external crates, statically linked CRT (`+crt-static`) — no `.NET`, no VC++ Redistributable.
+- **Modern Windows 11 UI (locked design):**
+  - Custom frameless title bar (draggable, Minimize, Close-to-tray, live `MSIX` / `Portable Mode` badge).
+  - Navigation rail: **`Devices`** | **`Calls & Mic`** | **`Settings`**.
+  - Compact **system tray dot icon** (Gray / Amber / Green) + quick flyout menu with **`Open App`**.
+  - Auto **Dark / Light** theme, DWM rounded corners, and per-monitor HiDPI scaling.
+- **Event-driven A2DP Sink:** Uses WinRT `AudioPlaybackConnection` + `DeviceWatcher` (no polling), exponential backoff (2s → 30s), and sleep/wake recovery (`WM_POWERBROADCAST`).
+- **Experimental HFP (Calls & Mic) support:** Includes native `PhoneLineTransportDevice` diagnostics + sparse MSIX registration (`msix/install-msix.ps1`) for testing `phoneLineTransportManagement` on Windows 11.
 - **Optional portable mode:** Place an empty `portable.flag` file next to `btshare-win.exe` to store `config.ini` in the same folder instead of `%APPDATA%\btshare-win\config.ini`.
 
 ---
@@ -22,23 +21,27 @@ A tiny, zero-dependency **Windows 10 (2004+) / Windows 11** system-tray app writ
 ## Quick Start
 
 1. **Pair your phone once** in Windows **Settings → Bluetooth & devices**.
-2. **Run `btshare-win.exe`** (from GitHub Releases or `dist\btshare-win-win64.zip`).
-3. **Click or right-click the tray dot icon** (check the `^` overflow arrow on Windows 11):
-   - Click your phone's name to connect (saved automatically as your preferred device).
-   - Tick **Auto-connect phone** (on by default).
-   - Tick **Start with Windows** to launch silently after every reboot.
-4. Plug in your wired earphones (or switch Windows' default playback device to any speaker/headset). Audio routes automatically.
+2. **Run `btshare-win.exe`** (from GitHub Releases or `release-versions\v0.2.5\`).
+3. Use the **`Devices`** tab (or click the tray dot icon) to connect your phone — it is saved automatically as your preferred device.
+4. Tick **Start with Windows** in **`Settings`** to launch silently in the tray (`--background`) after every reboot.
 
 ---
 
-## Microphone & Phone Calls
+## Microphone & Phone Calls (HFP)
 
-| Feature | How it works on Windows |
+| Feature | Status on Windows |
 | :--- | :--- |
-| **Music / Media Audio (Phone → Laptop earphones/speakers)** | Handled **directly by `btshare-win`** via WinRT `AudioPlaybackConnection` (A2DP Sink). |
-| **Calls & Laptop Microphone (Phone ↔ Laptop)** | Windows restricts third-party desktop apps from registering as a Bluetooth Hands-Free telephony provider (`phoneLineTransportManagement`). |
+| **Music / Media Audio (Phone → Laptop)** | Works directly via WinRT `AudioPlaybackConnection` (A2DP Sink). |
+| **Calls & Laptop Mic (Phone ↔ Laptop)** | Windows requires package identity + restricted capability `phoneLineTransportManagement`. Use **`msix/install-msix.ps1`** (with Developer Mode ON) to register the sparse MSIX package and test via the **`Calls & Mic`** tab. |
 
-For calls & laptop mic, enable **Handsfree Telephony** under **Control Panel → Devices and Printers → your phone → Properties → Services**, pair **Windows Phone Link**, and use **Sound / Mic Settings...** in the tray menu to choose your call speaker/mic.
+```powershell
+# Register sparse MSIX identity (requires Windows Developer Mode ON, no admin cert needed)
+cd C:\Users\ASUS\Documents\btshare-win
+.\msix\install-msix.ps1
+
+# Remove sparse MSIX registration anytime
+.\msix\install-msix.ps1 -Uninstall
+```
 
 ---
 
@@ -48,29 +51,38 @@ For calls & laptop mic, enable **Handsfree Telephony** under **Control Panel →
 btshare-win/
 ├── .cargo/config.toml              # Static CRT (+crt-static) for zero-dep .exe
 ├── .github/workflows/release.yml   # Automated Windows release workflow
-├── .gitignore                      # Ignores target/ and dist/
-├── Cargo.toml
+├── .gitignore                      # Ignores target/, dist/, HANDOFF.md, release-versions/, msix/out/
+├── Cargo.toml                      # Version 0.2.5 + Windows-only `windows` crate
+├── Cargo.lock
 ├── README.md
+├── msix/
+│   ├── AppxManifest.xml            # Sparse MSIX manifest (phoneLineTransportManagement)
+│   └── install-msix.ps1            # Cert-free Developer Mode registration helper
 └── src/
-    ├── main.rs                     # Entry point, single-instance guard, COM init, error dialog
-    ├── core.rs                     # Config, ReconnectBackoff, AppState + unit tests
-    ├── bluetooth.rs                # WinRT DeviceWatcher + AudioPlaybackConnection (A2DP Sink)
-    └── tray.rs                     # Win32 tray icon, menu, auto-start toggle, wake recovery
+    ├── main.rs                     # Entry point, single-instance guard, DPI, COM init, error dialog
+    ├── core.rs                     # Config, ReconnectBackoff, AppState (A2DP + HFP) + unit tests
+    ├── bluetooth.rs                # WinRT A2DP Sink + HFP PhoneLineTransportDevice engine
+    └── tray.rs                     # Locked Windows 11 desktop window, tray icon & quick flyout
 ```
 
 ---
 
-## How It Works
+## Build, Test & Release
 
-```text
-Phone (A2DP Source)
-  └─▶ Windows Bluetooth Stack (OS-level decode & output routing)
-        ├─ DeviceWatcher (Added / Removed)
-        └─ AudioPlaybackConnection (StateChanged)
-             └─▶ mpsc::channel + PostMessageW ─▶ Win32 tray loop (tray.rs)
+```powershell
+# Run unit tests & build release executable (Windows MSVC)
+cargo test --release
+cargo build --release
+
+# Trigger automated GitHub Release
+git tag v0.2.5
+git push origin v0.2.5
 ```
 
-`OpenAsync().join()` runs strictly on a worker thread so the tray UI never blocks. The 1-second reconnect timer is stopped whenever nothing is pending.
+Zero-dependency core unit tests also run directly on Linux/macOS:
+```bash
+rustc --edition 2021 --test src/core.rs -o /tmp/btshare-win-tests && /tmp/btshare-win-tests
+```
 
 ---
 
@@ -82,6 +94,7 @@ Phone (A2DP Source)
 ```ini
 # btshare-win configuration
 auto_connect = true
+auto_connect_hfp = true
 show_notifications = false
 preferred_device_id =
 preferred_device_name = Pixel 8
@@ -89,37 +102,8 @@ preferred_device_name = Pixel 8
 
 ---
 
-## Build, Test & Package
-
-```powershell
-# Run unit tests & build release executable (Windows MSVC)
-cargo test --release
-cargo build --release
-
-# Package portable zip (includes portable.flag so config.ini stays beside the exe)
-$stage = "dist\btshare-win-win64"
-New-Item -ItemType Directory -Force -Path $stage | Out-Null
-Copy-Item "target\release\btshare-win.exe", "README.md" $stage -Force
-New-Item -ItemType File -Force "$stage\portable.flag" | Out-Null
-Compress-Archive -Path "$stage\*" -DestinationPath "dist\btshare-win-win64.zip" -Force
-```
-
-Zero-dependency core unit tests also run directly on Linux/macOS:
-```bash
-rustc --edition 2021 --test src/core.rs -o /tmp/btshare-win-tests && /tmp/btshare-win-tests
-```
-
-To publish a GitHub Release automatically via `.github/workflows/release.yml`:
-```powershell
-git tag v0.1.1
-git push origin v0.1.1
-```
-
----
-
 ## Troubleshooting
 
-- **Tray icon not visible:** Click the **`^`** hidden icons caret in the taskbar. Double-clicking `btshare-win.exe` while it's running also opens its menu directly.
-- **Phone doesn't appear:** Confirm it's paired in **Bluetooth Settings**, Bluetooth is on, and Windows is **10 (2004 / build 19041) or newer**.
-- **No sound in earphones:** `btshare-win` routes to Windows' **Default Playback Device** — check the taskbar speaker menu.
-- **Uninstall:** Untick **Start with Windows**, click **Exit**, and delete `btshare-win.exe` (and `%APPDATA%\btshare-win` if used).
+- **Tray icon hidden:** Click the **`^`** hidden icons caret in the Windows taskbar. Double-clicking `btshare-win.exe` brings the main window forward.
+- **No sound in wired earphones:** `btshare-win` routes to Windows' **Default Playback Device** — check the taskbar speaker menu.
+- **Uninstall:** Untick **Start with Windows**, click **Quit App**, optionally run `.\msix\install-msix.ps1 -Uninstall`, and delete `btshare-win.exe`.

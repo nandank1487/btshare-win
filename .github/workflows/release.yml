@@ -38,6 +38,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/btshare-win.exe" "$stage/btshare-win.exe"
           Copy-Item "README.md" "$stage/README.md"
+          New-Item -ItemType Directory -Force -Path "$stage/msix" | Out-Null
+          Copy-Item "msix/AppxManifest.xml", "msix/install-msix.ps1" "$stage/msix" -Force
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/btshare-win-win64.zip" -Force
 
       - name: Upload build artifact
